@@ -6,6 +6,8 @@ from sqlalchemy import Date, DateTime, Enum, ForeignKey, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.models.base import Base
+
 
 class TaskStatus(str, enum.Enum):
     NEW = "new"
@@ -14,7 +16,7 @@ class TaskStatus(str, enum.Enum):
     CANCELED = "canceled"
 
 
-class Task:
+class Task(Base):
     __tablename__ = "tasks"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

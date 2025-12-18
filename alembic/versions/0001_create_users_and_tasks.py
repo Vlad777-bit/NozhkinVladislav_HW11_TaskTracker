@@ -15,7 +15,11 @@ depends_on = None
 
 
 def upgrade() -> None:
-    task_status = sa.Enum("new", "in_progress", "done", "canceled", name="task_status")
+    task_status = postgresql.ENUM(
+        "new", "in_progress", "done", "canceled",
+        name="task_status",
+        create_type=False,
+    )
     task_status.create(op.get_bind(), checkfirst=True)
 
     op.create_table(
@@ -33,15 +37,10 @@ def upgrade() -> None:
         sa.Column("user_id", postgresql.UUID(as_uuid=True), nullable=False),
         sa.Column("title", sa.String(length=200), nullable=False),
         sa.Column("description", sa.Text(), nullable=True),
-        sa.Column("status", sa.Enum("new", "in_progress", "done", "canceled", name="task_status"), nullable=False),
+        sa.Column("status", task_status, nullable=False, server_default=sa.text("'new'")),
         sa.Column("due_date", sa.Date(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
-        sa.Column(
-            "updated_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
-            nullable=False,
-        ),
+        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
     )
     op.create_index("ix_tasks_user_id", "tasks", ["user_id"], unique=False)
@@ -54,5 +53,9 @@ def downgrade() -> None:
     op.drop_index("ix_users_email", table_name="users")
     op.drop_table("users")
 
-    task_status = sa.Enum("new", "in_progress", "done", "canceled", name="task_status")
+    task_status = postgresql.ENUM(
+        "new", "in_progress", "done", "canceled",
+        name="task_status",
+        create_type=False,
+    )
     task_status.drop(op.get_bind(), checkfirst=True)
