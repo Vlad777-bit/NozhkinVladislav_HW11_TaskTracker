@@ -5,9 +5,10 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_session
+from app.models import User
 from app.models.task import TaskStatus
 from app.schemas import TaskCreate, TaskRead, TaskStatusUpdate, TaskUpdate
-from app.services.deps import get_current_user_id
+from app.services.deps import get_current_user
 from app.services.tasks import (
     create_task,
     delete_task,
@@ -16,7 +17,6 @@ from app.services.tasks import (
     set_task_status,
     update_task,
 )
-from app.services.users import get_user
 
 router = APIRouter(prefix="/tasks")
 
@@ -25,22 +25,22 @@ router = APIRouter(prefix="/tasks")
 async def create_task_endpoint(
     payload: TaskCreate,
     session: AsyncSession = Depends(get_session),
-    user_id: UUID = Depends(get_current_user_id),
+    current_user: User = Depends(get_current_user),
 ) -> TaskRead:
-    user = await get_user(session, user_id)
-    if not user:
-        # 404 чтобы не раскрывать детали (позже будет JWT)
-        from fastapi import HTTPException
-        raise HTTPException(status_code=404, detail="User not found")
-
-    task = await create_task(session, user_id=user_id, title=payload.title, description=payload.description, due_date=payload.due_date)
+    task = await create_task(
+        session,
+        user_id=current_user.id,
+        title=payload.title,
+        description=payload.description,
+        due_date=payload.due_date,
+    )
     return TaskRead.model_validate(task)
 
 
 @router.get("", response_model=list[TaskRead])
 async def list_tasks_endpoint(
     session: AsyncSession = Depends(get_session),
-    user_id: UUID = Depends(get_current_user_id),
+    current_user: User = Depends(get_current_user),
     status_filter: TaskStatus | None = Query(default=None, alias="status"),
     q: str | None = Query(default=None, min_length=1, max_length=200),
     due_from: date | None = Query(default=None),
@@ -50,7 +50,7 @@ async def list_tasks_endpoint(
 ) -> list[TaskRead]:
     tasks = await list_tasks(
         session,
-        user_id=user_id,
+        user_id=current_user.id,
         status_filter=status_filter,
         q=q,
         due_from=due_from,
@@ -65,9 +65,9 @@ async def list_tasks_endpoint(
 async def get_task_endpoint(
     task_id: UUID,
     session: AsyncSession = Depends(get_session),
-    user_id: UUID = Depends(get_current_user_id),
+    current_user: User = Depends(get_current_user),
 ) -> TaskRead:
-    task = await get_task(session, user_id=user_id, task_id=task_id)
+    task = await get_task(session, user_id=current_user.id, task_id=task_id)
     return TaskRead.model_validate(task)
 
 
@@ -76,9 +76,9 @@ async def update_task_endpoint(
     task_id: UUID,
     payload: TaskUpdate,
     session: AsyncSession = Depends(get_session),
-    user_id: UUID = Depends(get_current_user_id),
+    current_user: User = Depends(get_current_user),
 ) -> TaskRead:
-    task = await get_task(session, user_id=user_id, task_id=task_id)
+    task = await get_task(session, user_id=current_user.id, task_id=task_id)
     task = await update_task(session, task, title=payload.title, description=payload.description, due_date=payload.due_date)
     return TaskRead.model_validate(task)
 
@@ -88,9 +88,9 @@ async def set_status_endpoint(
     task_id: UUID,
     payload: TaskStatusUpdate,
     session: AsyncSession = Depends(get_session),
-    user_id: UUID = Depends(get_current_user_id),
+    current_user: User = Depends(get_current_user),
 ) -> TaskRead:
-    task = await get_task(session, user_id=user_id, task_id=task_id)
+    task = await get_task(session, user_id=current_user.id, task_id=task_id)
     task = await set_task_status(session, task, payload.status)
     return TaskRead.model_validate(task)
 
@@ -99,6 +99,6 @@ async def set_status_endpoint(
 async def delete_task_endpoint(
     task_id: UUID,
     session: AsyncSession = Depends(get_session),
-    user_id: UUID = Depends(get_current_user_id),
+    current_user: User = Depends(get_current_user),
 ) -> None:
-    await delete_task(session, user_id=user_id, task_id=task_id)
+    await delete_task(session, user_id=current_user.id, task_id=task_id)
