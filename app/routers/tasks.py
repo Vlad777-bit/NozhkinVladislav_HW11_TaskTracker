@@ -79,7 +79,10 @@ async def update_task_endpoint(
     current_user: User = Depends(get_current_user),
 ) -> TaskRead:
     task = await get_task(session, user_id=current_user.id, task_id=task_id)
-    task = await update_task(session, task, title=payload.title, description=payload.description, due_date=payload.due_date)
+
+    updates = payload.model_dump(exclude_unset=True)
+    task = await update_task(session, task, updates=updates)
+
     return TaskRead.model_validate(task)
 
 
@@ -101,4 +104,5 @@ async def delete_task_endpoint(
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ) -> None:
-    await delete_task(session, user_id=current_user.id, task_id=task_id)
+    task = await get_task(session, user_id=current_user.id, task_id=task_id)
+    await delete_task(session, task)

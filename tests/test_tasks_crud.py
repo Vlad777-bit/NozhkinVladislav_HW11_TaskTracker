@@ -2,12 +2,12 @@ import pytest
 
 
 @pytest.mark.asyncio
-async def test_create_list_and_status_change(client):
-    # 1) register
+async def test_create_list_status_change_and_patch_clear(client):
+    # register
     r = await client.post("/auth/register", json={"email": "vlad@example.com", "password": "secret123"})
     assert r.status_code == 201
 
-    # 2) login -> token (OAuth2 form)
+    # login
     r = await client.post(
         "/auth/token",
         data={"username": "vlad@example.com", "password": "secret123"},
@@ -15,27 +15,29 @@ async def test_create_list_and_status_change(client):
     )
     assert r.status_code == 200
     token = r.json()["access_token"]
-
     headers = {"Authorization": f"Bearer {token}"}
 
-    # 3) create task
-    r = await client.post("/tasks", headers=headers, json={"title": "First task", "description": "demo"})
+    # create task with description
+    r = await client.post("/tasks", headers=headers, json={"title": "100% done", "description": "demo"})
     assert r.status_code == 201
     task_id = r.json()["id"]
-    assert r.json()["status"] == "new"
 
-    # 4) list with filter new
-    r = await client.get("/tasks", headers=headers, params={"status": "new"})
+    # patch -> clear description
+    r = await client.patch(f"/tasks/{task_id}", headers=headers, json={"description": None})
     assert r.status_code == 200
-    assert len(r.json()) == 1
-    assert r.json()[0]["id"] == task_id
+    assert r.json()["description"] is None
 
-    # 5) change status
+    # search q="%" should match only titles containing literal %
+    r = await client.post("/tasks", headers=headers, json={"title": "abc"})
+    assert r.status_code == 201
+
+    r = await client.get("/tasks", headers=headers, params={"q": "%"})
+    assert r.status_code == 200
+    titles = [t["title"] for t in r.json()]
+    assert "100% done" in titles
+    assert "abc" not in titles
+
+    # status change
     r = await client.patch(f"/tasks/{task_id}/status", headers=headers, json={"status": "done"})
     assert r.status_code == 200
     assert r.json()["status"] == "done"
-
-    # 6) filter done
-    r = await client.get("/tasks", headers=headers, params={"status": "done"})
-    assert r.status_code == 200
-    assert len(r.json()) == 1

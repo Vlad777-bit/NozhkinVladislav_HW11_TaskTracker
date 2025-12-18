@@ -2,11 +2,20 @@ from datetime import date
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import and_, delete, select
+from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Task
 from app.models.task import TaskStatus
+
+
+def escape_like(value: str, escape_char: str = "\\") -> str:
+    # Экранируем спецсимволы LIKE: %, _ и сам escape_char
+    return (
+        value.replace(escape_char, escape_char * 2)
+        .replace("%", escape_char + "%")
+        .replace("_", escape_char + "_")
+    )
 
 
 async def create_task(
@@ -47,8 +56,9 @@ async def list_tasks(
         stmt = stmt.where(Task.status == status_filter)
 
     if q:
-        # ILIKE безопасен (параметризация ORM), это не строковая конкатенация SQL
-        stmt = stmt.where(Task.title.ilike(f"%{q}%"))
+        # Безопасно: параметризация ORM + экранирование LIKE-спецсимволов
+        pattern = f"%{escape_like(q)}%"
+        stmt = stmt.where(Task.title.ilike(pattern, escape="\\"))
 
     if due_from:
         stmt = stmt.where(Task.due_date >= due_from)
@@ -57,24 +67,15 @@ async def list_tasks(
         stmt = stmt.where(Task.due_date <= due_to)
 
     stmt = stmt.order_by(Task.created_at.desc()).limit(limit).offset(offset)
-
     res = await session.execute(stmt)
     return list(res.scalars().all())
 
 
-async def update_task(
-    session: AsyncSession,
-    task: Task,
-    title: str | None,
-    description: str | None,
-    due_date: date | None,
-) -> Task:
-    if title is not None:
-        task.title = title
-    if description is not None:
-        task.description = description
-    if due_date is not None:
-        task.due_date = due_date
+async def update_task(session: AsyncSession, task: Task, updates: dict) -> Task:
+    allowed = {"title", "description", "due_date"}
+    for key, value in updates.items():
+        if key in allowed:
+            setattr(task, key, value)
 
     await session.commit()
     await session.refresh(task)
@@ -88,8 +89,6 @@ async def set_task_status(session: AsyncSession, task: Task, status_value: TaskS
     return task
 
 
-async def delete_task(session: AsyncSession, user_id: UUID, task_id: UUID) -> None:
-    res = await session.execute(delete(Task).where(and_(Task.id == task_id, Task.user_id == user_id)))
+async def delete_task(session: AsyncSession, task: Task) -> None:
+    await session.delete(task)
     await session.commit()
-    if res.rowcount == 0:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
