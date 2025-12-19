@@ -15,5 +15,5 @@ async def create_user_endpoint(payload: UserCreate, session: AsyncSession = Depe
         user = await create_user(session, email=str(payload.email), password=payload.password)
         return UserRead(id=user.id, email=user.email)
     except IntegrityError as exc:
-        # уникальность email
+        await session.rollback()
         raise HTTPException(status_code=409, detail="Email already exists") from exc

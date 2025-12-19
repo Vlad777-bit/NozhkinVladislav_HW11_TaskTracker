@@ -32,7 +32,13 @@ class Task(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     status: Mapped[TaskStatus] = mapped_column(
-        Enum(TaskStatus, name="task_status"),
+        Enum(
+            TaskStatus,
+            name="task_status",
+            values_callable=lambda enum_cls: [e.value for e in enum_cls],
+            native_enum=True,
+            validate_strings=True,
+        ),
         nullable=False,
         default=TaskStatus.NEW,
     )
